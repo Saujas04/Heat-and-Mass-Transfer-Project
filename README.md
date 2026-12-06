@@ -72,7 +72,6 @@ Main lessons: heater power should be measured (not assumed), the insulation need
 ├── data/run_2026-11-27.csv    ← the final run, 1 Hz, as logged by the HMI
 ├── hmi/                       ← Python HMI (Tkinter) + simulated rig for demos
 ├── firmware/                  ← fan-controller constants for the Arduino
-├── cad/AcrylicTank.py         ← Fusion 360 script for the finger-jointed acrylic reservoir
 ├── bom/HMT_BOM.xlsx           ← bill of materials
 ├── report/                    ← final IEEE-style report (PDF + LaTeX) and supporting PDFs
 ├── presentation/              ← final presentation (.pptx) and the script that builds it
@@ -102,7 +101,7 @@ cd ../hmi && python hmt_hmi.py --model --speed 20 --scenario
 
 ## Tools used
 
-Python (NumPy, SciPy, pandas, Matplotlib, Tkinter, pyserial), Arduino, Fusion 360 (Python API), LaTeX (IEEEtran). After the review discussion, the 2-D conduction check was prototyped with the help of an AI assistant (Claude, by Anthropic); this is stated in the report.
+Python (NumPy, SciPy, pandas, Matplotlib, Tkinter, pyserial), Arduino, LaTeX (IEEEtran). After the review discussion, the 2-D conduction check was prototyped with the help of an AI assistant (Claude, by Anthropic); this is stated in the report.
 
 ## References
 
