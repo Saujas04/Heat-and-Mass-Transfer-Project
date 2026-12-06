@@ -1,0 +1,624 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage[american]{circuitikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,patterns}
+\newcommand{\degC}{\,\textdegree C}
+\newcommand{\key}[1]{\textbf{#1}}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.9}\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}\renewcommand{\dblfloatpagefraction}{0.75}
+\setcounter{topnumber}{3}\setcounter{dbltopnumber}{2}\setcounter{totalnumber}{5}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\title{Design, Modelling and Experimental Study of a Liquid-Cooled Heat Exchanger for PC Cooling}
+
+\author{\IEEEauthorblockN{Aawish K Sudhish (24110003), Dhruv Gupta (24110108), Tanushree Deshmukh (24110366),\\
+Parshva Patel (24110240), Saujas Seth (24110319), Pratham Wala (24110276)}
+\IEEEauthorblockA{Group 4, Heat and Mass Transfer Course Project\\
+Indian Institute of Technology Gandhinagar, Gujarat, India\\
+Final run: 27 November 2026}}
+
+\maketitle
+
+\begin{abstract}
+We designed, built and tested a bench rig that emulates the heat load of a desktop CPU and removes it through a closed water loop. Four 40\,W cartridge heaters in a 40$\times$40$\times$140\,mm aluminium block act as a 160\,W source. The block rests on a waterbath (cold plate), and the water is cooled by two radiators in parallel, each with its own fan. Six thermocouples and a Hall-effect flow meter are read at 1\,Hz by an Arduino Uno. A feedforward\,+\,PI controller adjusts fan duty to hold the chip-face temperature, and a Python HMI shows a live P\&ID and logs the data. The rig was first sized by hand from a thermal-resistance budget and the $\varepsilon$-NTU method, and then with a full physics model. Those calculations showed that one 120\,mm radiator cannot reject 160\,W within the temperature limit, which is why the rig has two. They also caught boiling water at 600\,W and an undersized 12\,V supply before anything was bought. In the final 31-minute run, the 1-D heat flow through the block averaged \key{125\,W} in the analysis window, 22\,\% below the 160\,W nominal input. With the run's measured fan duty and ambient temperature as inputs, the model predicted the end-of-run block temperatures to within \key{1\,K}. The rig had not reached steady state, and neither had its insulation. We trace the remaining discrepancies to heat lost to the surroundings, heat still being stored in the insulation, unmeasured heater power, converter offsets on the K-type channels, a reversed-polarity inlet probe and an uncertain flow rate.
+\end{abstract}
+
+\begin{IEEEkeywords}
+electronics cooling, liquid cooling, thermal resistance, $\varepsilon$-NTU, heat-flux measurement, feedforward PI control, HMI, uncertainty analysis
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction and Objectives}
+A CPU rejects heat through a series of resistances: die, spreader, interface material, cold plate, coolant and radiator. Each resistance sets a temperature drop. A laboratory rig that makes every stage of that path \emph{measurable} lets the textbook resistance network be checked against hardware. The \key{aim} of this project was to build such a rig, predict its behaviour before building it, and control its ``chip'' temperature. The objectives were:
+\begin{enumerate}
+\item \key{Emulate a CPU}: a 160\,W heat source with a flat chip face.
+\item \key{Measure every step of the heat path}: conduction in the block, convection into the water, and rejection to air in the radiators.
+\item \key{Control} the chip-face temperature with fan speed.
+\item \key{Predict before building}: size the parts and tune the controller with calculations and a model, then check them against measurements.
+\item \key{Show it live}: an HMI with a P\&ID, trends, alarms and data logging.
+\end{enumerate}
+Fig.~\ref{fig:rig} shows the finished rig.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{rig_front.jpg}
+\caption{The finished rig. Left: insulated acrylic reservoir with the pump. Top deck: two radiators in parallel. Centre right: foil-wrapped heater block on the waterbath. The printed P\&ID hangs on the frame, and the 12\,V SMPS is at far right.}
+\label{fig:rig}
+\end{figure}
+
+%=====================================================================
+\section{Controllable and Measurable Variables}
+The controller moves \key{one} variable: the fan duty. Heater power and set point are chosen for each test. The flow rate is fixed by the pump, because the loop has no valve. Table~\ref{tab:vars} lists all inputs and outputs.
+
+\begin{table}[!t]
+\caption{Controllable inputs and measured outputs}
+\label{tab:vars}
+\centering\footnotesize
+\begin{tabular}{@{}L{1.45cm}L{3.3cm}L{2.85cm}@{}}
+\toprule
+\multicolumn{3}{@{}l}{\textit{Controllable}}\\
+Fan duty & 35--100\,\% (firmware floor 35\,\%) & manipulated variable\\
+Heater power & 160\,W nominal; heaters wired directly to the 12\,V SMPS. The value is an HMI setting used by the feedforward. & load (on/off at the supply)\\
+Set point & 30--85\degC{} (HMI limits) & chip-face target\\
+Flow rate & fixed by the pump, no valve & uncontrolled\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Measured}}\\
+TC1, TC2 & K-type, MAX6675 (SPI) & block, 40 / 20\,mm above face\\
+TC3 & T-type, MCP9600 (I$^2$C) & waterbath inlet\\
+TC4, TC5 & T-type, ISM-12 (0--5\,V\,=\,0--100\degC) & waterbath outlet / after radiators\\
+TC6 & K-type, MAX6675 (SPI) & room air\\
+FT-101 & Hall-effect pulse meter & flow, after waterbath\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+From these, the HMI computes the block heat flow by 1-D Fourier conduction and extrapolates the chip-face temperature:
+\begin{equation}
+Q_{\text{blk}} = k A \frac{T_1 - T_2}{\Delta x},\qquad T_s = T_2 + \frac{\Delta x_s}{\Delta x}(T_2 - T_1),
+\label{eq:fourier}
+\end{equation}
+with $k=180$\,W/m\,K (assumed), $A=40\times40$\,mm, $\Delta x=\Delta x_s=20$\,mm. The water and radiator heat flows are $\dot m c_p (T_4-T_3)$ and $\dot m c_p (T_4-T_5)$.
+
+%=====================================================================
+\section{Design and Theory}
+\subsection{Modelling approach}
+The rig was designed in two passes. First came a hand calculation from Incropera~\cite{incropera}, used for sizing (Section~\ref{sec:tworad}). Second came a Python model (NumPy, SciPy, Matplotlib) of the parts as finally chosen, so that any design change could be re-run in seconds. The design point of the model is 160\,W, 1.25\,L/min and a 31\degC{} room (Gandhinagar lab). The two passes use different assumptions, so their numbers differ slightly. Their conclusions agree.
+
+\subsection{Resistance chain}
+At steady state the same heat $Q$ flows through every stage in series, exactly like a current through resistors in series. Temperature plays the role of voltage, and each stage drops $\Delta T = QR$ with
+\begin{equation}
+R_{\text{cond}} = \frac{L}{kA},\qquad R_{\text{paste}} = \frac{t}{k_pA},\qquad R_{\text{conv}} = \frac{1}{hA}.
+\end{equation}
+Fig.~\ref{fig:chain} draws the chain as an electrical circuit. The heaters are a current source of 160\,W. The room is the ground (reference) at 31\degC. Each node is a measurable temperature. The \key{block} (120\,mm of conduction) contributes 0.42\,K/W. The \key{paste, waterbath base and convection} together contribute 0.12\,K/W. The \key{two radiators} at 23\,\% fan contribute about 0.085\,K/W. The dashed branch is the small parallel leak to the surroundings through the insulation and the clamping rods (Section~\ref{sec:loss}). The block is deliberately long so that it works as a \key{heat-flux meter}.
+
+\begin{figure*}[!t]
+\centering
+\begin{circuitikz}[scale=0.92, transform shape, every node/.style={font=\small}]
+\ctikzset{resistors/scale=0.8, current/distance=0.5}
+% rails
+\draw (0,0) to[I, l={$Q=160$\,W}] (0,3);
+\draw (0,3) to[short,-*] (2.4,3) node[above=2pt]{$T_h=134$\degC};
+\draw (2.4,3) to[R, l={$R_{\text{blk}}$}, a={0.42\,K/W}] (5.0,3) node[circ]{} node[above=12pt]{$T_s=62$\degC};
+\draw (5.0,3) to[R, l={$R_{\text{TIM}}$}, a={0.024}] (7.2,3)
+              to[R, l={$R_{\text{base}}$}, a={0.006}] (9.4,3)
+              to[R, l={$R_{\text{conv}}$}, a={0.091}] (11.6,3) node[circ]{} node[above=12pt]{$T_w=44$\degC};
+\draw (11.6,3) to[short] (13,3) to[R, l={$R_{\text{rad}}$}, a={0.085\,K/W}] (13,0);
+\draw (0,0) -- (13,0);
+\draw (2.4,0) node[circ]{};
+\draw[dashed] (2.4,3) to[R, a={$R_{\text{loss}}$}] (2.4,0);
+\draw (6.5,0) node[below=3pt]{$T_\infty=31$\degC{} (room air, reference)};
+\node[font=\footnotesize, text=gray] at (8.2,1.6) {each node is hotter than the next by $QR$};
+\end{circuitikz}
+\caption{Heat path as an equivalent electrical circuit at the design point (160\,W, 1.25\,L/min, 31\degC{} room; model values). Heat flow = current, temperature = voltage, thermal resistance = resistance. The dashed branch is the leak to the surroundings.}
+\label{fig:chain}
+\end{figure*}
+
+\subsection{Waterbath convection}
+The waterbath is a 40$\times$40\,mm aluminium serpentine with a 6.35\,mm channel. At 1.25\,L/min, $v=0.66$\,m/s and $Re\approx6900$, so the flow is turbulent and we used the Gnielinski correlation~\cite{gnielinski,incropera}:
+\begin{equation}
+Nu=\frac{(f/8)(Re-1000)Pr}{1+12.7\sqrt{f/8}\,(Pr^{2/3}-1)},
+\end{equation}
+with $f=(0.79\ln Re-1.64)^{-2}$. Near transition it was blended with the Hausen entry-length correlation for developing laminar flow~\cite{incropera}. This gives $h\approx4500$\,W/m$^2$K.
+
+\subsection{Hydraulics}
+The operating point is where the pump curve (3\,m head, 240\,L/h) meets the loop loss curve. The loop losses are Darcy-Weisbach friction plus a minor-loss coefficient for each fitting~\cite{crane}:
+\begin{equation}
+\rho g H_0\Big(1-\frac{\dot V}{\dot V_{\max}}\Big)=\Big(f\frac{L}{D}+\sum K\Big)\frac{\rho v^2}{2}.
+\end{equation}
+The predicted flow is \key{1.25\,L/min} (0.97--1.65 across the minor-loss uncertainty). The flow meter's small bore takes about \key{70\,\%} of the head (13.9 of 19.7\,kPa).
+
+\subsection{Why two radiators}\label{sec:tworad}
+\textit{1) A rule of thumb first.} Radiator makers size loops by area. A common guideline is \key{120\,mm of radiator for every 80--100\,W} of heat~\cite{corsair}. For our 160\,W that means 160/100 to 160/80, i.e.\ 1.6--2.0 radiators of 120\,mm. So \key{one 120\,mm radiator is too small, and two are enough}. Aawish raised this guideline during the presentation. The calculation below shows the same result from first principles.
+
+\textit{2) The temperature budget.} Our sizing limit was a block--waterbath interface temperature $T_{\text{int}}\le75$\degC{} at $T_\infty=31$\degC{} and $Q=160$\,W. The whole chain from interface to room may therefore have at most
+\begin{equation}
+R_{\text{tot}}\le\frac{T_{\text{int}}-T_\infty}{Q}=\frac{75-31}{160}=0.275\ \text{K/W}.
+\end{equation}
+In the sizing calculation (1\,L/min, early waterbath geometry), the waterbath convection with its channel walls acting as fins gave $R_{\text{conv}}=0.18$\,K/W, the base 0.007\,K/W and the paste 0.008\,K/W. Together that is 0.195\,K/W. These are set by $Q$, the flow and the waterbath, and \key{the fan cannot change them}. That leaves the radiator at most $0.275-0.195=0.080$\,K/W.
+
+\textit{3) The radiator as a heat exchanger.} Each stream has a heat capacity rate $C=\dot m c_p$ (W/K): the watts it must absorb to warm by 1\,K. Water at 1\,L/min has $C_w=69$\,W/K, so it warms by only $160/69=2.3$\,K. Air through the core at full fan (33\,CFM) has $C_a=18$\,W/K and warms by 8.9\,K. The stream with the smaller $C$ limits the exchange. Here that is the air, so $C_{\min}=C_a$ and $C_r=C_{\min}/C_{\max}=0.26$. No radiator, however large, can heat the air above the incoming water, so the most it can ever transfer is $q_{\max}=C_{\min}(T_{w,\text{in}}-T_\infty)$. The effectiveness $\varepsilon=q/q_{\max}$ says what fraction of that a real radiator achieves. It depends only on the number of transfer units $NTU=UA/C_{\min}$ and on $C_r$. For crossflow with both fluids unmixed~\cite{incropera}:
+\begin{equation}
+\varepsilon=1-\exp\!\Big[\frac{NTU^{0.22}}{C_r}\big(e^{-C_rNTU^{0.78}}-1\big)\Big].
+\end{equation}
+The radiator's overall conductance comes from its two sides in series:
+\begin{equation}
+\frac{1}{UA}=\frac{1}{h_wA_w}+\frac{1}{h_{\text{air}}A_{\text{air}}}=0.017+0.059\ \text{K/W},
+\end{equation}
+so $UA=13.3$\,W/K. The air side is 78\,\% of this resistance, which is why the fan is the right control knob. At full fan, $NTU=0.74$ and $\varepsilon=0.49$. The radiator then rejects $\varepsilon C_{\min}=8.8$\,W per kelvin of water-to-air difference, so the water must enter at $T_{w,\text{in}}=31+160/8.8=49.3$\degC. Written as a resistance from the mean water temperature,
+\begin{equation}
+R_{\text{rad}}=\frac{1}{\varepsilon C_{\min}}-\frac{1}{2C_w}=\frac{1}{8.8}-\frac{1}{138}\approx0.107\,\tfrac{\text{K}}{\text{W}}.
+\end{equation}
+
+\begin{table}[!t]
+\caption{One radiator at different fan speeds (sizing calculation)}
+\label{tab:fan}
+\centering\footnotesize
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Fan rpm & $C_{\min}$ (W/K) & $C_r$ & $NTU$ & $\varepsilon$ & $\varepsilon C_{\min}$ (W/K)\\
+\midrule
+400 & 4.7 & 0.07 & 1.45 & 0.75 & 3.5\\
+800 & 9.3 & 0.13 & 1.03 & 0.62 & 5.8\\
+1200 & 14.0 & 0.20 & 0.84 & 0.54 & 7.5\\
+1550 & 18.0 & 0.26 & 0.74 & 0.49 & 8.8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:fan} shows a point that surprises at first. As the fan speeds up, $\varepsilon$ \emph{falls}, because the radiator looks smaller next to the larger airflow. Yet $\varepsilon C_{\min}$, the watts rejected per kelvin, \emph{rises}, and that is what cools the loop.
+
+\textit{4) One radiator fails the budget.} At full fan the radiator needs 0.107\,K/W against a budget of 0.080\,K/W. The total becomes about 0.30\,K/W, so $T_{\text{int}}\approx79$\degC, above the 75\degC{} limit. One radiator can hold 75\degC{} only up to $44/0.30\approx147$\,W. Lowering the fan speed only makes this worse, so the controller would have nothing to control.
+
+\textit{5) Two radiators pass, with margin to control.} With a second radiator and its own fan, the rejection conductance roughly doubles to $\varepsilon C_{\min}\approx17.6$\,W/K. $R_{\text{rad}}$ then falls to about 0.050\,K/W, giving $T_{\text{int}}\approx70$\degC{} at full fan. The 75\degC{} limit is still met at about 815\,rpm, so the fan now has a real operating range. Since fan power scales roughly with rpm$^3$, two radiators at 815\,rpm need about 0.29 of the power of one fan at full speed. The other options from the calculation were dropping to three heaters (120\,W) or relaxing the limit to 80\degC. Both were rejected because the aim was 160\,W.
+
+\textit{6) Why in parallel.} The sizing calculation assumed the water passed through both radiators in turn, but the rig was built with them in \key{parallel}. In parallel, both radiators receive the hottest water, so each works across the full water-to-air temperature difference. Each branch carries half the flow, which halves the water velocity and cuts each radiator's pressure drop to about a quarter ($\Delta p\propto v^2$). This helps the small pump. Halving the flow per radiator halves $C_w$ per radiator to 34.5\,W/K. That is still well above $C_a$, so $\varepsilon$ falls only slightly, from 0.49 to about 0.46.
+
+\textit{7) Check with the full model.} The detailed model of the final parts (Fig.~\ref{fig:rad}) reaches the same conclusion with its own numbers. One radiator cannot hold a 62\degC{} chip face even at 100\,\% fan, while two reach it at about 25\,\%. Two radiators also keep the water below its 60\degC{} limit at every fan speed, and they give the controller a chip-face range of 56.8--66.3\degC.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_radiators.pdf}
+\caption{Steady chip-face and water-outlet temperature vs.\ fan duty for one and two radiators (full model, 160\,W, 31\degC{} room).}
+\label{fig:rad}
+\end{figure}
+
+\subsection{Design revisions}
+Every design change was checked by calculation before parts were bought. Table~\ref{tab:rev} lists the four revisions.
+
+\begin{table}[!t]
+\caption{Design revisions}
+\label{tab:rev}
+\centering\footnotesize
+\begin{tabular}{@{}p{0.45cm}L{2.45cm}L{2.2cm}L{1.5cm}@{}}
+\toprule
+Rev & Idea & Result & Decision\\
+\midrule
+A & i7 at 200\,W, one 240\,mm radiator, 2\,L/min assumed & fine on paper & real data needed\\
+B & real parts, one 120\,mm radiator & limit not met & add a radiator\\
+C & two 300\,W, 230\,V heaters & water $\approx$99\degC & rejected\\
+D & 4$\times$40\,W at 12\,V, 2 radiators in parallel, block on waterbath & chip 62.5\degC, water 44\degC & \key{built}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Dynamic model and controller}
+For transients, the block is split into seven lumped-capacitance nodes (heater zone plus six 20\,mm slices), and a single node represents the water. We ran a step test on this model and fitted a first-order-plus-dead-time model to it: $\tau=531$\,s, $\theta=38$\,s. The SIMC tuning rules then gave $K_p=19$\,\%/K and $K_i=0.04$\,\%/(K\,s). The feedforward reads the fan duty off the radiator table $G(U)=P/(T_w-T_\infty)$. Conditional-integration anti-windup and a 2\,\% output deadband complete the controller. The model allowed a 10\,\% duty floor. The firmware uses \key{35\,\%}, because fans whose supply is switched (rather than driven through a PWM input) stall at about 30--40\,\%. The $G(U)$ table was derived for fans driven through their PWM input. With supply-switched fans of different speeds, the real airflow at each duty differs, so the table must be measured on the rig.
+
+%=====================================================================
+\section{System Description}
+Fig.~\ref{fig:pnid} is the final P\&ID. The flow order is: reservoir and submersible pump $\rightarrow$ TC3 $\rightarrow$ waterbath under the heated block $\rightarrow$ TC4 $\rightarrow$ flow meter $\rightarrow$ split into radiators 1 and 2 in parallel $\rightarrow$ merge $\rightarrow$ TC5 $\rightarrow$ reservoir. TC6 reads the room air. Fig.~\ref{fig:block} details the block, and Fig.~\ref{fig:hmi} shows the HMI during the final run. The HMI is written in Python (Tkinter, Matplotlib, pyserial). It displays the live P\&ID, KPI tiles, trends and alarms, and logs every value once per second. Table~\ref{tab:comp} lists the components.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{pnid.png}
+\caption{Final P\&ID of the water loop with thermocouples TC1--TC6.}
+\label{fig:pnid}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[x=0.029cm,y=0.029cm, font=\footnotesize]
+% insulation
+\draw[gray, dashed] (-28,-2) rectangle (68,150);
+\node[gray, anchor=north east, align=right] at (-30,140) {insulation\\(wool + foil)};
+% waterbath
+\fill[blue!12] (-8,-14) rectangle (48,-2); \draw (-8,-14) rectangle (48,-2);
+\node at (20,-8) {waterbath};
+\draw[-{Stealth}, blue!60!black] (-30,-8) -- (-9,-8); \draw[-{Stealth}, red!70!black] (49,-8) -- (75,-8);
+\node[blue!60!black, anchor=east] at (-30,-8) {TC3};
+\node[red!70!black, anchor=west] at (75,-8) {TC4};
+% paste
+\fill[orange!60] (0,-2) rectangle (40,0);
+\node[anchor=west] at (70,-1) {paste (chip face, $z=0$)};
+\draw[gray] (40,-1) -- (69,-1);
+% block
+\fill[orange!15] (0,0) rectangle (40,140); \draw[thick] (0,0) rectangle (40,140);
+% heaters
+\foreach \x in {6,15,25,34}{\fill[red!55] (\x-2.5,120) rectangle (\x+2.5,140); \draw (\x-2.5,120) rectangle (\x+2.5,140); \draw (\x-1,140) -- (\x-1,152); \draw (\x+1,140) -- (\x+1,152);}
+\node[anchor=west] at (70,130) {4 cartridge heaters, top 20\,mm};
+\draw[gray] (37,130) -- (69,130);
+% rods
+\foreach \x in {-14,54}{\draw[pattern=north east lines, pattern color=gray] (\x-2,-2) rectangle (\x+2,162);}
+\node[anchor=west, text width=2.6cm] at (70,158) {clamping rods, tops exposed};
+\draw[gray] (56,158) -- (69,158);
+% probes
+\fill (20,40) circle (2.2); \fill (20,20) circle (2.2);
+\draw (20,40) -- (69,40) node[right]{TC1, $z=40$\,mm};
+\draw (20,20) -- (69,20) node[right]{TC2, $z=20$\,mm};
+% dimension
+\draw[{Stealth}-{Stealth}] (-6,0) -- (-6,20) node[midway,left]{20};
+\draw[{Stealth}-{Stealth}] (-6,20) -- (-6,40) node[midway,left]{20};
+\node[anchor=west] at (70,85) {Al block 40$\times$40$\times$140\,mm};
+\draw[gray] (40,85) -- (69,85);
+\end{tikzpicture}
+\caption{Block detail (side view, to scale except the paste layer). TC1 and TC2 sit 40 and 20\,mm above the chip face. The surface temperature is extrapolated 20\,mm below TC2 using (\ref{eq:fourier}). The two clamping rods press the block onto the waterbath; their tops stick out of the insulation.}
+\label{fig:block}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{HMI_final_run.png}
+\caption{HMI during the final run (24 min into the log). The ``PI feedback $-355.6$\,\%'' is only the proportional term. The surface was 18.7\,K below the 72.5\degC{} set point, the output was clamped at the 35\,\% floor and the integrator was frozen, so this is not windup. ``Q water 1205\,W'' is invalid because TC3 is wired with reversed polarity (Section~\ref{sec:tc3}).}
+\label{fig:hmi}
+\end{figure*}
+
+\begin{table*}[!t]
+\caption{Component details}
+\label{tab:comp}
+\centering\footnotesize
+\begin{tabular}{@{}L{2.0cm}L{3.0cm}L{8.0cm}L{3.5cm}@{}}
+\toprule
+Tag & Component & Specification & Role\\
+\midrule
+H-101\ldots104 & Cartridge heaters & 4$\times$40\,W at 12\,V, 6$\times$20\,mm, in parallel, 13.3\,A total, wired directly to the 12\,V SMPS & 160\,W ``CPU''\\
+ & Aluminium block & 40$\times$40$\times$140\,mm, heaters in top 20\,mm, ceramic wool + foil insulation, clamped by two threaded rods & conduction path, heat-flux meter\\
+ & Thermal paste & $k=2.55$--$2.74$\,W/m\,K & block-waterbath contact\\
+ & Waterbath & 40$\times$40\,mm Al serpentine, 1/4'' channel & cold plate\\
+P-101 & Pump & 12\,V submersible, 3\,m head, 240\,L/h, always on & circulation\\
+ & Reservoir & 150\,mm cube, 3\,mm acrylic, finger-jointed & water store, pump housing\\
+FT-101 & Flow meter & Hall-effect pulse type, small bore & mass flow\\
+ & Radiators 1, 2 & Al, 120\,mm, 155$\times$119$\times$27\,mm, in parallel & heat rejection to air\\
+FAN-1, FAN-2 & Fans & 120\,mm, ARCTIC P12 Slim (max 2100\,rpm) and ARCTIC P12 Pro (max 3000\,rpm); 12\,V supply switched at $\approx$490\,Hz by an optocoupler-isolated MOSFET module & control actuator\\
+ & Tubing & 1/4'' PU, push-fit fittings, barbs with clamps, $\approx$0.5\,m & piping\\
+TC1, TC2, TC6 & K-type thermocouples & MAX6675 converters on SPI, 0.25\degC{} steps & block, room\\
+TC3 & T-type thermocouple & MCP9600 converter on I$^2$C (address 0x60), 5\,V & waterbath inlet\\
+TC4, TC5 & T-type thermocouples & ISM-12 transmitters, 0--5\,V\,=\,0--100\degC, 24\,V supply & outlet, after radiators\\
+ & Controller & Arduino Uno, 10-bit ADC, 1\,s loop, USB serial 115\,200\,Bd & DAQ and control\\
+ & Supplies & 12\,V SMPS $\geq$15\,A (heaters, pump, fans); 24\,V adapter (ISM-12); USB 5\,V (Uno and sensor boards) & power\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+%=====================================================================
+\section{Electrical Connections}
+The rig uses \key{three separate supplies} (Fig.~\ref{fig:elec}):
+\begin{itemize}
+\item a \key{12\,V SMPS rated at least 15\,A} for the heaters, pump and fans;
+\item a \key{24\,V adapter} for the two ISM-12 transmitters;
+\item \key{USB 5\,V} from the laptop for the Uno and the sensor boards.
+\end{itemize}
+The heaters (each $\approx$3.6\,$\Omega$, 0.9\,$\Omega$ in parallel) are wired \key{directly} to the SMPS. The Arduino does not switch them, and the ``160\,W'' in the HMI is only the value used by the feedforward. The 12\,V, 2\,A adapters in the first bill of materials could not have supplied their 13.3\,A. The pump is also on whenever the SMPS is on. The fans are driven by an optocoupler-isolated MOSFET module that switches their 12\,V supply at about 490\,Hz from pin D9. Table~\ref{tab:pins} gives the pin map.
+
+\begin{table}[!t]
+\caption{Arduino Uno pin map}
+\label{tab:pins}
+\centering\footnotesize
+\begin{tabular}{@{}lL{5.6cm}@{}}
+\toprule
+Pin & Connection\\
+\midrule
+D2 & Flow meter pulses (INT0), counted in a 1\,s gate\\
+D4 / D5 / D6 & MAX6675 chip-select for TC1 / TC2 / TC6\\
+D12 / D13 & MAX6675 SO / SCK (shared bus)\\
+D9 & Fan driver PWM ($\approx$490\,Hz)\\
+A0 / A1 & ISM-12 outputs for TC4 / TC5\\
+A4 / A5 & MCP9600 SDA / SCL for TC3\\
+USB & 5\,V supply and serial link to the HMI\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+There are \key{three ground groups}. The 12\,V power ground stays inside the SMPS circuit. The 24\,V ground joins the adapter's negative terminal and pin 4 of each ISM-12. The logic ground joins the Uno, the sensor boards, pin 1 of each ISM-12 and the fan driver's signal ground. The optocoupler driver and the isolated ISM-12 transmitters keep the three groups apart.
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[scale=0.96, transform shape, font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=left, text width=#1, inner sep=4pt, minimum height=0.9cm},
+  box/.default=3.6cm, >={Stealth}]
+% sensors (left)
+\node[box, draw=orange!70!black, fill=orange!6] (k) at (0,3.3) {\textbf{TC1, TC2, TC6} (K-type)\\3$\times$ MAX6675, SPI\\SCK D13, SO D12, CS D4/D5/D6};
+\node[box, draw=orange!70!black, fill=orange!6] (t3) at (0,1.75) {\textbf{TC3} (T-type)\\MCP9600, I$^2$C 0x60\\SDA A4, SCL A5};
+\node[box, draw=orange!70!black, fill=orange!6] (t45) at (0,0.2) {\textbf{TC4, TC5} (T-type)\\2$\times$ ISM-12, 0--5\,V\\outputs to A0, A1};
+\node[box, draw=blue!60!black, fill=blue!5] (fm) at (0,-1.35) {\textbf{Flow meter} FT-101\\Hall pulses to D2 (INT0)};
+% uno
+\node[draw, thick, fill=black!85, text=white, align=center, minimum width=3.0cm, minimum height=4.6cm] (uno) at (5.2,0.95) {\normalsize\textbf{Arduino Uno}\\[4pt]10-bit ADC\\1\,s control loop\\[4pt]USB: 5\,V in,\\serial to HMI};
+% laptop
+\node[box=2.6cm, draw=gray, fill=gray!8, align=center] (pc) at (5.2,-2.55) {\textbf{Laptop}\\HMI (Python)};
+% outputs (right)
+\node[box=3.4cm, draw=green!45!black, fill=green!6] (drv) at (10.0,2.6) {\textbf{Fan driver}\\opto-isolated MOSFET module\\PWM from D9, $\approx$490\,Hz};
+\node[box=3.4cm, draw=green!45!black, fill=green!6] (fans) at (10.0,0.95) {\textbf{FAN-1} P12 Slim\\\textbf{FAN-2} P12 Pro (12\,V)};
+% supplies
+\node[box=3.4cm, draw=red!60!black, fill=red!5] (smps) at (14.4,2.6) {\textbf{12\,V SMPS} $\geq$15\,A\\behind RCCB + MCB};
+\node[box=3.4cm, draw=red!60!black, fill=red!5] (heat) at (14.4,0.95) {\textbf{Heaters} 4$\times$40\,W\\direct, 13.3\,A};
+\node[box=3.4cm, draw=red!60!black, fill=red!5] (pump) at (14.4,-0.6) {\textbf{Pump} P-101\\direct, always on};
+\node[box=3.4cm, draw=red!60!black, fill=red!5] (v24) at (10.0,-0.6) {\textbf{24\,V adapter}\\supplies both ISM-12};
+% arrows
+\draw[->] (k.east) -- (uno.west |- k.east);
+\draw[->] (t3.east) -- (uno.west |- t3.east);
+\draw[->] (t45.east) -- (uno.west |- t45.east);
+\draw[->] (fm.east) -- (uno.west |- fm.east);
+\draw[<->] (uno.south) -- (pc.north);
+\draw[->] (uno.east |- drv.west) -- (drv.west);
+\draw[->] (drv.south) -- (fans.north);
+\draw[->, red!60!black] (smps.west) -- (drv.east);
+\draw[->, red!60!black] (smps.south) -- (heat.north);
+\draw[->, red!60!black] (smps.east) -- ++(0.35,0) |- (pump.east);
+\draw[->, red!60!black] (v24.west) -- ++(-0.6,0) |- (t45.south east);
+\end{tikzpicture}
+\caption{Electrical block diagram. Black: signals to and from the Uno. Red: power. The heaters and pump run directly from the 12\,V SMPS; only the fans are switched by the Uno.}
+\label{fig:elec}
+\end{figure*}
+
+%=====================================================================
+\section{Experiment and Results}
+\subsection{Procedure}
+(1) Fill the reservoir, prime the pump and bleed air from the radiators. (2) Start HMI logging at 1\,Hz. (3) Switch on the 12\,V SMPS: pump, fans and heaters (160\,W nominal). (4) Let the rig warm up with the controller in AUTO. (5) Hold until every channel changes by less than about 0.1\,K/min. (6) Compute the block heat flow, chip-face temperature and radiator heat, and compare them with the model. All data below come from a single run on 27~Nov~2026: 1858 samples over 31\,min.
+
+\subsection{Run timeline}
+Pump and heaters came on at \key{5.5\,min}. The meter then read 0.25--0.26\,L/min, which raised the LOW-FLOW alarm ($<$0.3\,L/min) and forced the fans to 100\,\%. At 12.8\,min a flow of 0.73\,L/min was entered manually as an override. That cleared the alarm and dropped the fans to the 35\,\% floor. At \key{16.8\,min} the override was changed to 1.26\,L/min, and the analysis window runs from here to the end of the run at 30.9\,min. The set point was 72.5\degC. The estimated chip face never exceeded 57\degC, so the fans stayed at the 35\,\% floor throughout the window. Fig.~\ref{fig:timeline} shows the whole run.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.62\textwidth]{F1_timeline.png}
+\caption{The whole run as logged. The shaded band is the 1.26\,L/min analysis window. The dotted lines mark power-on (5.5\,min) and the two manual flow entries.}
+\label{fig:timeline}
+\end{figure*}
+
+\subsection{Measured values}
+Table~\ref{tab:meas} summarises the window. The heat through the block averaged \key{125\,W} (range 108--151\,W), which is \key{22\,\% below 160\,W}. Noise in the window, taken as the standard deviation about a 31\,s moving mean, was 0.12\,K (TC1), 0.15\,K (TC2), 0.05\,K (TC4), 0.06\,K (TC5), 0.49\,K (TC6) and 2.4\,W ($Q_{\text{blk}}$).
+
+\begin{table}[!t]
+\caption{Measured values in the 1.26\,L/min window (16.8--30.9\,min)}
+\label{tab:meas}
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Quantity & Start & End$^{\dagger}$ & Rate at end\\
+\midrule
+TC1, block 40\,mm & 62.1\degC & 73.8\degC & +0.63\,K/min\\
+TC2, block 20\,mm & 53.0\degC & 64.4\degC & +0.13\,K/min\\
+Chip face (est.) & 45.8\degC & 55.8\degC & \\
+TC4, outlet & 29.4\degC & 34.0\degC & +0.35\,K/min\\
+TC5, after radiators & 24.9\degC & 28.6\degC & +0.18\,K/min\\
+TC3, inlet$^{\ddagger}$ & 21.3\degC & 17.1\degC & $-$0.27\,K/min\\
+TC6, room & fault & 27.1\degC & \\
+$Q_{\text{blk}}$ (1-D) & 132\,W & 136\,W & mean 125\,W\\
+\bottomrule
+\multicolumn{4}{@{}l}{\scriptsize $^{\dagger}$Mean of the last 2\,min.}\\
+\multicolumn{4}{@{}l}{\scriptsize $^{\ddagger}$As logged; reversed polarity, $\approx$28.9\degC{} true at end (Sec.~\ref{sec:tc3}).}
+\end{tabular}
+\end{table}
+
+\subsection{Approach to steady state}
+Fitting $T(t)=T_\infty-Ae^{-t/\tau}$ to the window gives TC1\,$\rightarrow$\,\key{76.9\degC} with $\tau=516$\,s, and TC2\,$\rightarrow$\,65.6\degC{} with $\tau=326$\,s (Fig.~\ref{fig:trans}). TC1 ended about 3\,K short of its final value, so \key{steady state was not reached}. The fitted $\tau$ agrees with the model's 531\,s.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_transient.pdf}
+\caption{First-order fits to the analysis window, extended to show where the block was heading.}
+\label{fig:trans}
+\end{figure}
+
+\subsection{Comparison with simulation}
+The model was run with the measured fan duty and ambient temperature, 160\,W and the entered 1.26\,L/min, starting from the measured initial temperatures. Fig.~\ref{fig:model} overlays model and data, and Table~\ref{tab:cmp} compares them at 30.9\,min. The block temperatures agree within \key{1\,K} and the outlet within 1.4\,K. In the first ten minutes the model warms faster than the rig. That fits the losses discussed in Section~\ref{sec:loss}: heat soaking into the insulation, which the model leaves out, and a lower real heater power. TC5 disagrees by 5.3\,K, which points to a lower real flow (Section~\ref{sec:flow}).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{F2_model_vs_measured.png}
+\caption{Measured (solid) vs.\ simulation (dashed), using the run's own fan duty and ambient. Shaded: analysis window.}
+\label{fig:model}
+\end{figure*}
+
+\begin{table}[!t]
+\caption{Measured vs.\ model at 30.9 min}
+\label{tab:cmp}
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+& Measured & Model & Diff.\\
+\midrule
+TC1 & 74.4\degC & 74.6\degC & +0.2\,K\\
+TC2 & 64.5\degC & 63.9\degC & $-$0.6\,K\\
+TC4 outlet & 34.2\degC & 35.7\degC & +1.4\,K\\
+TC5 after radiators & 29.0\degC & 34.3\degC & +5.3\,K\\
+$Q_{\text{blk}}$ & 143\,W & 154\,W & +11\,W\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Signal Processing}
+Raw thermocouple readings are noisy and quantised. The chip-face extrapolation in (\ref{eq:fourier}) magnifies that noise:
+\begin{equation}
+\sigma_{T_s}=\sqrt{(1+r)^2\sigma_2^2+r^2\sigma_1^2}\approx2.2\,\sigma,
+\end{equation}
+with $r=\Delta x_s/\Delta x=1$. The firmware therefore processes each reading as follows:
+\begin{itemize}
+\item \key{Sampling} at 1\,Hz. The MAX6675 converters give 0.25\degC{} steps.
+\item \key{Median-of-5 spike filter} on each channel, applied before the EMA.
+\item \key{EMA filter} $y\leftarrow y+(x-y)/9$, a time constant of about 8.5\,s.
+\item A separate \key{slow EMA on the gradient} $T_2-T_1$ ($\alpha=1/301$, about 300\,s), used only for the extrapolation.
+\item \key{Sensor-fault logic}: a channel is declared faulty after three consecutive bad readings (3-strike rule).
+\item \key{TC6 fallback}: if the ambient probe fails, an assumed ambient temperature is used.
+\item \key{Flow override}: the operator can replace the meter reading with an entered flow. This was used in the run, and the log records which source was in use.
+\item \key{Feedforward}: the required conductance $G=P/(T_{\text{set}}-PR_{th}-T_\infty)$ is mapped to a fan duty through the $G(U)$ table.
+\item \key{PI} with conditional-integration anti-windup, a 2\,\% output deadband and output clamps (35--100\,\%).
+\item \key{Alarms} as bit flags: TC1$>$145\degC, TC2$>$135\degC, surface $>$85\degC, water $>$60\degC, flow $<$0.3\,L/min, sensor fault. Any high alarm forces the fans to 100\,\%.
+\end{itemize}
+The HMI displays the firmware's filtered values. It also computes the derived quantities: $Q_{\text{blk}}$, $\dot m$, $Q_{\text{water}}$, $Q_{\text{rad}}$ and fan power, the last estimated as $12\,\text{V}\times I_{\text{rated}}\times\text{duty}^3$. The rated currents (0.15 and 0.25\,A) are placeholders that should be replaced by the values on the fan labels. The cube law is also only approximate for fans whose supply is switched.
+
+Fig.~\ref{fig:filter} shows the cost of the slow gradient filter. During warm-up the filtered estimate lagged the instantaneous one by up to 5.4\,K (at 8.9\,min). In the analysis window the gap averaged only 0.7\,K, which is acceptable against the plant's $\approx$520\,s time constant.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_filter.pdf}
+\caption{Chip-face estimate from the instantaneous gradient vs.\ the controller's filtered gradient (run data).}
+\label{fig:filter}
+\end{figure}
+
+%=====================================================================
+\section{Error Analysis}\label{sec:err}
+\subsection{Heat flow below 160\,W: where the heat goes}\label{sec:loss}
+The 160\,W input is the HMI setting, not a measurement. The 1-D reading through the block averaged 125\,W. Two mechanisms of real heat loss, plus a third smaller path, take heat away before it reaches the probe section.
+
+\textit{Loss 1: heat lost to the surroundings.} The block is not perfectly insulated. Heat leaks sideways through the wool and foil, and out of the top around the heater leads. This leak is the dashed branch $R_{\text{loss}}$ in Fig.~\ref{fig:chain}, and it is in parallel with the useful path. Treat the 25\,mm wool jacket ($k\approx0.04$\,W/m\,K, $\approx$0.036\,m$^2$ of side area) as a conduction resistance in series with outside convection. That gives $R_{\text{loss}}\approx19$\,K/W. With the block about 43\,K above the room, the loss is about \key{2--3\,W} from the sides alone. The hotter top region and the heater leads add more, and the model puts the total at \key{6--7\,W}.
+
+\textit{Loss 2: the insulation itself is still heating up.} The wool must warm through its whole thickness before its outer surface reaches a steady temperature. Until then it absorbs heat that never reaches the probes. Its thermal diffusivity is
+\begin{equation}
+\alpha_{\text{wool}}=\frac{k}{\rho c}\approx\frac{0.04}{128\times1070}\approx2.9\times10^{-7}\ \text{m}^2/\text{s},
+\end{equation}
+so the time to heat through $L=25$\,mm is of order
+\begin{equation}
+t\sim\frac{L^2}{\alpha}\approx\frac{0.025^2}{2.9\times10^{-7}}\approx2200\ \text{s}\approx36\ \text{min}.
+\end{equation}
+The heated part of the run lasted only 25\,min, so \key{the insulation was itself still in its transient stage}. Neither the stored heat nor the outer loss had settled. The aluminium above the probe section (426\,J/K) was also still storing heat: about 35\,W at 8\,min, 6\,W averaged over the window and 4\,W at the end. A longer run is the only cure for both.
+
+\textit{Loss 3: uninsulated clamping rods.} The two steel rods that clamp the block onto the waterbath stick out of the top of the insulation (Fig.~\ref{fig:rods}). They are bare metal touching the hottest part of the block, so they behave like \key{fins} and shed heat to the room by convection and radiation. They may also conduct heat down into the frame. We did not measure this loss, but it adds to Loss 1, and insulating the rod tops is a simple fix.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.62\columnwidth]{block_rods.jpg}
+\caption{The insulated block. The arrows mark the two clamping rods, whose tops stick out uninsulated and lose heat as fins.}
+\label{fig:rods}
+\end{figure}
+
+\textit{Other contributors.} Table~\ref{tab:budget} adds the measurement uncertainties. The combined uncertainty on $Q_{\text{blk}}$ is about $\pm$20\,\%, as large as the gap itself. Losses 1 and 2 together account for roughly 10\,W at the end of the run, and the rods add an unmeasured amount on top. The rest most likely comes from a lower real heater power together with the uncertainty in $k$ and in the probes. Fig.~\ref{fig:hb} shows the heat balance over the run.
+
+\begin{table}[!t]
+\caption{Error budget for the block heat flow}
+\label{tab:budget}
+\centering\footnotesize
+\begin{tabular}{@{}L{2.25cm}L{3.75cm}L{1.55cm}@{}}
+\toprule
+Cause & Estimate & Effect\\
+\midrule
+Loss to surroundings & wool, top, heater leads & 6--7\,W\\
+Storage (still transient) & wool through-heating $\sim$36\,min; Al above section 4\,W at end & 4\,W+ at end\\
+Clamping rods & two bare steel rod tops act as fins & small, not measured\\
+Real heater power & 0.1\,$\Omega$ wiring $\Rightarrow$ 12\,A, 130\,W; 11.4\,V sag $\Rightarrow$ 144\,W; $\pm$10\,\% heater tolerance & likely main\\
+Not 1-D & 2-D check (Sec.~\ref{sec:1d}) & $<$3\,\%\\
+Al conductivity & 6061: 167; 6063: 200; cast: 100--150\,W/m\,K & $\pm$15\,\% or more\\
+Probe position / pairing & $\Delta x=20\pm1$\,mm; 1\,K mismatch on a 9--10\,K difference & $\pm$10--15\,\%\\
+ISM-12 ADC reference (TC4, TC5) & Uno ADC uses USB 5\,V (4.8--5.1\,V) unless VREF is measured & $\pm$4\,\% ($\approx$1.3\,K at 32\degC), mostly cancels in TC4$-$TC5\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{F3_heat_balance.png}
+\caption{Heat balance through the run: block heat flow (measured and model) against the 160\,W nominal input, with the radiator heat computed at the meter's flow (0.26\,L/min) and at the entered flow (1.26\,L/min).}
+\label{fig:hb}
+\end{figure*}
+
+\subsection{K-type converter offsets}
+Within 30\,s of power-on, TC1 fell from 27.5 to 18.6\degC, TC2 from 27.8 to 16.9\degC{} and TC6 from 25.2 to 4--8\degC. The incoming water was at 24\degC, so these drops are physically impossible, and only the MAX6675 channels moved. Although the drops coincided with power-on, the heater current is not the cause. On the bench, with no block and no heaters, the same MAX6675 channels read 8--9\degC{} at room temperature and recovered once warm. TC6, which hangs in free air, behaved the same way in the run. The likely causes are the converter boards themselves (possibly counterfeit MAX6675 chips) or weak probe junctions. The MAX6675 also ties the probe's negative lead to its ground, so bare tips touching the same aluminium block are electrically joined. TC6 recovered at 18.5\,min. Any offset that remained on TC1 and TC2 would make the true block temperatures higher than logged. $Q_{\text{blk}}$ is affected only by the \emph{difference} between the two offsets.
+
+\subsection{Inlet probe TC3: reversed polarity}\label{sec:tc3}
+TC3 fell from 25.3 to 16.7\degC{} while about 125\,W entered the water and TC4 and TC5 rose. This is the signature of a \key{thermocouple connected with reversed polarity}. The converter then reports approximately $2T_{cj}-T$, where $T_{cj}$ is its cold-junction (board) temperature, so the reading falls as the water heats. Requiring the corrected reading to match TC5 gives an implied $T_{cj}=22.9\pm0.1$\degC, nearly constant over the whole window, which is a plausible board temperature. The final 17.1\degC{} then corresponds to $\approx$28.9\degC{} true, matching TC5 (29.0\degC; Fig.~\ref{fig:tc3}). To confirm, warm the tip by hand: if the reading drops, swap the leads at the MCP9600. As logged, the HMI's $Q_{\text{water}}$ (1205\,W in Fig.~\ref{fig:hmi}) is invalid.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_tc3.pdf}
+\caption{TC3 as logged, corrected for reversed polarity ($2T_{cj}-T$, $T_{cj}=22.9$\degC), and TC5. Shaded: analysis window.}
+\label{fig:tc3}
+\end{figure}
+
+\subsection{Flow rate}\label{sec:flow}
+The meter read \key{0.26\,L/min}, while 1.26\,L/min was entered manually and the model predicts 1.25\,L/min. \key{The energy balance favours the meter.} With $T_4-T_5=5.4$\,K, the radiators reject $\approx$99\,W at 0.26\,L/min. That is consistent with 125\,W through the block minus the losses above. At 1.26\,L/min they would reject $\approx$477\,W, three times the input. That is impossible unless $T_4-T_5$ carries an offset of about 4\,K. The polarity-corrected TC3 gives the same picture: $T_4-T_3\approx5.1$\,K, i.e.\ $\approx$92\,W at 0.26\,L/min against $\approx$443\,W at 1.26\,L/min. The logged block temperatures match the model at 1.26\,L/min. Given the K-type offsets above, however, that is weaker evidence than the water-side balance. The model's hydraulics probably over-predict the flow, for example through air in the loop or underestimated fitting losses. The meter itself was not bucket-calibrated. If the firmware used the seller's default K-factor of 5880\,pulses/L (seller values range 4380--5880), the true flow could be up to 34\,\% higher, i.e.\ 0.26--0.35\,L/min.
+
+\subsection{Controller not exercised}
+With a 72.5\degC{} set point, the fans stayed at the 35\,\% floor for the whole window. Feedforward, PI and anti-windup were therefore validated in simulation only.
+
+%=====================================================================
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.85\textwidth]{F5_2d_check.png}
+\caption{2-D finite-difference check of the 1-D assumption at full and 30\,\% contact: temperature field (left, centre) and the variation across the block at the probe heights (right). Prototyped with AI assistance after the review discussion.}
+\label{fig:fd}
+\end{figure*}
+
+\section{What We Would Do Differently}
+Each team member's main lesson from the build:
+\begin{itemize}
+\item \key{Aawish}: design a setup that separates the electrical and mechanical sides.
+\item \key{Dhruv}: buy parts from a shop in person rather than online, so they can be checked before purchase.
+\item \key{Parshva}: put the low-voltage circuit on a PCB instead of loose wiring.
+\item \key{Pratham}: use better tools for more precision.
+\item \key{Saujas}: simulate a range of candidate parts and then choose one, instead of simulating a single part.
+\item \key{Tanushree}: fit the thermocouples permanently, and add a valve for a variable flow rate.
+\end{itemize}
+
+%=====================================================================
+\section{Future Work}
+\subsection{Measurements to add}
+(1) Measure heater voltage and current at the heater terminals. (2) Log the MCP9600 board (cold-junction) temperature. (3) Measure the Uno's VREF and use it in the ISM-12 conversion. (4) Calibrate the flow meter by timed collection before each campaign. (5) Replace or verify the MAX6675 boards, and use ungrounded junctions. (6) Calibrate all probes together in a stirred bath. (7) Insulate the clamping rods and run until every channel changes by less than 0.1\,K/min; with the wool alone needing $\sim$36\,min, that means about 45--60\,min. (8) Measure the $G(U)$ table on the rig and step the set point within the reachable range (55--60\degC{} at 160\,W) to test the closed loop.
+
+\subsection{Post-review study: is the conduction really 1-D?}\label{sec:1d}
+During the review, Prof.\ Bhargav asked whether an ANSYS simulation would show a temperature variation across the block ($x$) as well as along it ($z$). Time was too short to set up ANSYS. We therefore accelerated the simulation prototyping with an AI assistant (Claude, by Anthropic). We specified the geometry, materials, boundary conditions and the cases to compare. The assistant wrote and ran a 2-D finite-difference solver in Python and produced Fig.~\ref{fig:fd}, which we then reviewed against our expectations.
+
+\textit{Methodology.} The block's vertical mid-section ($x$ across the 40\,mm width, $z$ up the 140\,mm height) was treated as a 2-D steady conduction problem with internal heat generation in the heater zone. The governing equation is the steady heat-diffusion equation~\cite{incropera}:
+\begin{equation}
+\frac{\partial^2 T}{\partial x^2}+\frac{\partial^2 T}{\partial z^2}+\frac{\dot q'''}{k}=0,
+\end{equation}
+where $\dot q'''$ is non-zero only in two 6\,mm wide strips in the top 20\,mm (the heater rods), sized so that they deliver 136\,W over the 40\,mm depth. All outer surfaces carry a convective (Robin) boundary condition,
+\begin{equation}
+-k\frac{\partial T}{\partial n}=h\,(T-T_{\text{ref}}).
+\end{equation}
+On the sides and top, $h=3$\,W/m$^2$K and $T_{\text{ref}}$ is the room (27\degC), representing the insulation. On the contact patch at the bottom, $h=6250$\,W/m$^2$K and $T_{\text{ref}}$ is the water (35\degC). This $h$ is equivalent to the paste, base and convection resistance of 0.1\,K/W over the 40$\times$40\,mm face. The rest of the bottom face is adiabatic. The equation was discretised with second-order central differences on a uniform 1\,mm grid:
+\begin{equation}
+\frac{T_{i+1,j}-2T_{i,j}+T_{i-1,j}}{\Delta x^2}+\frac{T_{i,j+1}-2T_{i,j}+T_{i,j-1}}{\Delta z^2}+\frac{\dot q'''_{i,j}}{k}=0.
+\end{equation}
+The boundary conditions enter through ghost nodes, and the resulting sparse linear system was solved directly. Two quantities were then compared. The first is the ``1-D'' heat flow the rig would report, from the centre-line temperatures at $z=20$ and 40\,mm via (\ref{eq:fourier}). The second is the true heat flow through the section, obtained by integrating $-k\,\partial T/\partial z$ across the width at $z=30$\,mm.
+
+\textit{Results.} The model covers the 40$\times$140\,mm section on a 41$\times$141 grid with $k=180$\,W/m\,K. Two heater rods in the top 20\,mm supply 136\,W, and the sides are cooled at $h=3$\,W/m$^2$K. The bottom is cooled at an equivalent $h=6250$\,W/m$^2$K over 100, 60 or 30\,\% of the face, to represent imperfect paste contact. At the probe heights the variation across the block is under 0.01\,K at 40\,mm and under 0.41\,K at 20\,mm. The centre-line 1-D estimate matches the true section heat flow within \key{0--2.3\,\%}. So the conduction is 1-D at the probes, and non-1-D effects stay within about 10\,mm of the face and in the heater zone. This quick check is not a substitute for a proper 3-D ANSYS study. That study should include the real heater rods, the air gaps around the probes in their drilled holes, a measured contact map and the transient warm-up of the insulation, and it remains future work.
+
+
+
+%=====================================================================
+\begin{figure}[!b]
+\centering
+\includegraphics[width=\columnwidth]{team.jpg}
+\caption{Group 4 with Prof.\ Atul Bhargav at the rig after the demonstration.}
+\label{fig:team}
+\end{figure}
+
+\section{Conclusion}
+A liquid-cooling rig emulating a 160\,W CPU was designed, built and tested. A resistance budget and the $\varepsilon$-NTU method showed that one 120\,mm radiator cannot reject 160\,W within the limit, consistent with the industry rule of thumb, so the rig uses two in parallel. Using the run's own fan duty and ambient temperature, the model predicted the final block temperatures to within 1\,K. The measured heat flow through the block averaged 125\,W, 22\,\% below the nominal input. Part of the gap is heat lost to the surroundings and through the bare clamping rods. Part is heat still being stored in insulation that had not reached steady state. The rest lies within the uncertainty of the unmeasured heater power, $k$ and the probes. The run also exposed converter offsets on the K-type channels, a reversed TC3 and an energy balance that favours the meter's lower flow. Fixing those, and running long enough for the insulation to settle, are the next steps.
+
+\section*{Acknowledgment}
+We thank Prof.\ Atul Bhargav, Department of Mechanical Engineering, IIT Gandhinagar, for his guidance through the course. We thank Tarun Sir and Panchal Ji for their help and support in the lab, and the teaching assistants for their time and feedback throughout the project. We are also grateful to the Heat and Mass Transfer course for giving us the opportunity to design, build and test this rig.
+
+\begin{thebibliography}{9}
+\bibitem{incropera} F.~P. Incropera, D.~P. DeWitt, T.~L. Bergman and A.~S. Lavine, \emph{Fundamentals of Heat and Mass Transfer}, 7th~ed. Hoboken, NJ, USA: Wiley, 2011.
+\bibitem{gnielinski} V.~Gnielinski, ``New equations for heat and mass transfer in turbulent pipe and channel flow,'' \emph{Int. Chem. Eng.}, vol.~16, no.~2, pp.~359--368, 1976.
+\bibitem{crane} Crane Co., \emph{Flow of Fluids Through Valves, Fittings, and Pipe}, Technical Paper No.~410. Stamford, CT, USA: Crane, 2009.
+\bibitem{corsair} CORSAIR, ``What size radiator do I need to cool my PC?'' CORSAIR Explorer. [Online]. Available: \url{https://www.corsair.com/explorer/diy-builder/cpu-coolers/what-size-radiator-do-i-need-to-cool-my-pc/}
+\end{thebibliography}
+
+\end{document}

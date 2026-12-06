@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rig Parameters Review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: engineering review sheet, plain and exact, written for teammates who will mark it up
+   IDEA: a lab-bench P&ID drawing with a numbered parts list beside it
+   PICTURE: the full water loop and block drawn as a schematic, every part tagged with its row ID
+   COLOUR/TYPE: steel panel, black ink, white sheet, alarm red only for assumed values; Inter Tight + Inter
+   LAYOUT: drawing first on a steel band, then status counts, filters and the parts list with inline corrections */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#111416,#e9edf0);
+--mut:light-dark(#4f5a63,#9aa6af);--line:light-dark(#c3cbd2,#343b42);--red:light-dark(#d0200f,#ff5a4a);
+--redbg:light-dark(#fde8e5,#3a1d1a);--teal:light-dark(#0c6b5e,#5fd0bd);--tealbg:light-dark(#e2f3ef,#16302c);
+--blue:light-dark(#1f5aa6,#7fb0f0);--bluebg:light-dark(#e6eef9,#1b2738);--amb:light-dark(#8a5a00,#f0b64a);--ambbg:light-dark(#fbf1dc,#33290f);
+--water:light-dark(#2a74c9,#6fb0ff);--heat:light-dark(#d0200f,#ff6b5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,46px);font-weight:700}h2{font-size:22px;font-weight:600}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--panel)}
+.lede{max-width:70ch;margin:12px 0 0;color:var(--mut)}
+.fig{margin:22px 0 0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px}
+.fig .scroll{overflow-x:auto}.fig svg{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mut);margin-top:8px}
+.tag{cursor:pointer}.tag:hover rect,.tag:focus rect{fill:var(--ink)}.tag:hover text,.tag:focus text{fill:var(--bg)}
+.counts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:22px 0 4px}
+.counts div{font-size:14px;color:var(--mut)}.counts b{display:block;font:700 30px/1.1 "Inter Tight",sans-serif;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 6px}
+.chip{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.st{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.st.assumed{background:var(--redbg);color:var(--red)}.st.listing{background:var(--bluebg);color:var(--blue)}
+.st.team{background:var(--tealbg);color:var(--teal)}.st.rec{background:var(--ambbg);color:var(--amb)}
+.st.model{border:1px solid var(--line);color:var(--mut)}
+.sec{margin-top:30px}.sec h2{padding-bottom:8px;border-bottom:2px solid var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:13px;padding:10px 8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.id{font:600 13px "Inter Tight",sans-serif;white-space:nowrap}td.val{font-weight:500}
+td.src{color:var(--mut)}td.src a{color:var(--blue)}
+tr.hl td{background:var(--ambbg);transition:background .6s}
+.fixbtn{font:500 13.5px Inter,sans-serif;min-height:36px;padding:0 12px;border-radius:4px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;white-space:nowrap}
+.fixbtn:disabled{opacity:.45;cursor:default}
+.corr{margin-top:6px;font-size:13.5px;border-left:3px solid var(--teal);padding:4px 0 4px 10px}
+.corr b{color:var(--teal)}.corr .who{color:var(--mut)}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;margin-top:8px}
+.form input,.form textarea{font:16px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);min-height:44px}
+.form textarea{resize:vertical;min-height:44px}
+.form button{min-height:44px;padding:0 16px;border-radius:4px;border:0;background:var(--ink);color:var(--bg);font:600 14px Inter,sans-serif;cursor:pointer}
+.err{color:var(--red);font-size:13px;grid-column:1/-1}
+.note{font-size:13.5px;color:var(--mut);margin:10px 0 0}
+#dbstate{font-size:13.5px;color:var(--mut);margin-top:6px}
+@media(max-width:700px){.form{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){tr.hl td{transition:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut);font-weight:500}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>Rig parameters: please check and correct</h1>
+<p class="lede">This is how I currently understand the HMT liquid-cooling rig, and every value the simulation runs on. Red rows are my assumptions. If a value is wrong, press <b>Correct</b> on its row and type the real one. Corrections save to this page, and I re-run the model and re-tune the fan controller from them.</p>
+<figure class="fig" aria-labelledby="figcap">
+<div class="scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="Water loop: reservoir pump, flow meter, waterbath on the heated aluminium block, two radiators with fans in series, back to the reservoir. Tags give each part's row ID." font-family="Inter, sans-serif" font-size="12.5" fill="currentColor">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9z" fill="var(--water)"/></marker>
+<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/></pattern></defs>
+<!-- water path -->
+<g fill="none" stroke="var(--water)" stroke-width="3" marker-end="url(#ar)">
+<path d="M70 412 V 132 H 205"/>
+<path d="M305 132 H 520 V 150"/>
+<path d="M560 250 V 300 H 700 V 150 H 740 V 165"/>
+<path d="M760 265 V 300 H 860 V 395"/>
+<path d="M745 470 H 95"/>
+</g>
+<text x="80" y="290" fill="var(--water)" font-weight="600" transform="rotate(-90 80 290)">water ≈ 0.9 L/min</text>
+<!-- insulation + block -->
+<rect x="200" y="160" width="110" height="300" fill="url(#hatch)" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="4 4"/>
+<rect x="230" y="162" width="50" height="296" fill="var(--panel)" stroke="currentColor" stroke-width="1.5"/>
+<rect x="237" y="320" width="15" height="130" fill="var(--heat)" fill-opacity=".25" stroke="var(--heat)" stroke-dasharray="4 3"/>
+<rect x="258" y="320" width="15" height="130" fill="var(--heat)" fill-opacity=".25" stroke="var(--heat)" stroke-dasharray="4 3"/>
+<rect x="205" y="112" width="100" height="44" rx="3" fill="var(--bg)" stroke="var(--water)" stroke-width="2"/>
+<text x="255" y="131" text-anchor="middle" font-weight="600">Waterbath</text><text x="255" y="147" text-anchor="middle" font-size="11.5">40×40 serpentine</text>
+<g stroke="currentColor"><line x1="255" y1="180" x2="345" y2="180"/><line x1="255" y1="305" x2="345" y2="305"/></g>
+<circle cx="255" cy="180" r="3.5"/><circle cx="255" cy="305" r="3.5"/>
+<text x="350" y="184">Ta  (190 mm)</text><text x="350" y="309">Tb  (115 mm)</text>
+<text x="350" y="388" fill="var(--heat)" font-weight="600">2 × cartridge 300 W</text><text x="350" y="404" fill="var(--heat)">series → 150 W</text>
+<text x="255" y="486" text-anchor="middle" font-weight="600">Al block 35×35×200</text><text x="255" y="502" text-anchor="middle" font-size="11.5" fill="currentColor" fill-opacity=".7">in 25 mm ceramic blanket</text>
+<!-- water probes -->
+<g font-weight="600"><circle cx="150" cy="132" r="6" fill="var(--bg)" stroke="currentColor"/><text x="150" y="118" text-anchor="middle">T1</text>
+<circle cx="410" cy="132" r="6" fill="var(--bg)" stroke="currentColor"/><text x="410" y="118" text-anchor="middle">T2</text>
+<circle cx="800" cy="300" r="6" fill="var(--bg)" stroke="currentColor"/><text x="800" y="288" text-anchor="middle">T3</text></g>
+<!-- radiators + fans -->
+<g><rect x="510" y="150" width="60" height="100" fill="var(--panel)" stroke="currentColor" stroke-width="1.5"/>
+<rect x="730" y="165" width="60" height="100" fill="var(--panel)" stroke="currentColor" stroke-width="1.5"/>
+<g stroke="currentColor" stroke-opacity=".35"><path d="M515 160H565M515 172H565M515 184H565M515 196H565M515 208H565M515 220H565M515 232H565M515 244H565"/><path d="M735 175H785M735 187H785M735 199H785M735 211H785M735 223H785M735 235H785M735 247H785M735 259H785"/></g>
+<text x="540" y="98" text-anchor="middle" font-weight="600">Radiator 1</text><text x="760" y="98" text-anchor="middle" font-weight="600">Radiator 2</text>
+<text x="650" y="78" text-anchor="middle" font-size="11.5" fill-opacity=".7">2 × FOSA 120 mm Cu, 155×119×27, in series</text>
+<circle cx="470" cy="200" r="30" fill="none" stroke="currentColor"/><path d="M470 200l18-12M470 200l-4 21M470 200l-17-9" stroke="currentColor" stroke-width="2"/>
+<circle cx="690" cy="215" r="30" fill="none" stroke="currentColor"/><path d="M690 215l18-12M690 215l-4 21M690 215l-17-9" stroke="currentColor" stroke-width="2"/>
+<path d="M504 200h-2M724 215h-2" stroke="currentColor"/>
+<text x="470" y="250" text-anchor="middle" font-size="11.5">TL-C12C</text><text x="690" y="265" text-anchor="middle" font-size="11.5">TL-C12C</text>
+<text x="880" y="215" font-size="11.5" fill-opacity=".7">air out →</text></g>
+<!-- reservoir -->
+<rect x="745" y="395" width="200" height="105" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<line x1="750" y1="420" x2="940" y2="420" stroke="var(--water)" stroke-dasharray="6 4"/>
+<circle cx="785" cy="470" r="15" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/><path d="M775 470h20M785 460v20" stroke="currentColor"/>
+<text x="870" y="455" text-anchor="middle" font-weight="600">Reservoir</text><text x="870" y="471" text-anchor="middle" font-size="11.5">≈ 1.0 L water</text><text x="870" y="487" text-anchor="middle" font-size="11.5">pump 12 V, 3 m head</text>
+<!-- flow meter -->
+<rect x="45" y="412" width="50" height="76" rx="3" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/>
+<text x="70" y="447" text-anchor="middle" font-size="11.5" font-weight="600">Flow</text><text x="70" y="461" text-anchor="middle" font-size="11.5" font-weight="600">meter</text>
+<!-- controller -->
+<rect x="420" y="380" width="200" height="56" rx="3" fill="var(--panel)" stroke="currentColor"/>
+<text x="520" y="403" text-anchor="middle" font-weight="600">Arduino Uno + ADS1115</text><text x="520" y="421" text-anchor="middle" font-size="11.5">reads 6 temps + flow, 1 s loop</text>
+<g fill="none" stroke="currentColor" stroke-dasharray="3 4" stroke-opacity=".7"><path d="M560 380 V 330 H 690 V 245"/><path d="M420 408 H 330 V 395"/></g>
+<text x="600" y="345" font-size="11.5">fan PWM 20 kHz (D4184)</text><text x="335" y="428" font-size="11.5">heater duty</text>
+<circle cx="640" cy="485" r="6" fill="var(--bg)" stroke="currentColor"/><text x="652" y="489" font-weight="600">Tamb 31 °C</text>
+<!-- tags -->
+<g id="tags" font-size="11" font-weight="700"></g>
+</svg>
+</div>
+<figcaption id="figcap">How I understand the loop. The red-dashed shapes are the two heaters inside the block. Grey tags give the row ID in the table below; click one to jump to its row.</figcaption>
+</figure>
+<div class="counts" id="counts"></div>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div class="chips" role="group" aria-label="Filter rows" id="chips"></div>
+<p id="dbstate"></p>
+<div id="tables"></div>
+<p class="note">Model outputs (grey) are not inputs: they change when the rows above them are corrected. Sources marked "Claude" are my own estimates or recommendations, not facts.</p>
+</div></main>
+
+<script>
+{
+const S={assumed:'Assumed',listing:'Listing / published',team:'Team',rec:'Claude recommendation',model:'Model output'};
+const L={amzRad:'https://www.amazon.com/fosa-Exchanger-Computer-Radiator-Cooling/dp/B07FYDKNTP',wx:'https://weatherandclimate.com/india/gujarat/gandhinagar',dfr:'https://wiki.dfrobot.com/sen0656/',morgan:'https://morganthermalceramics.com/media/3oipt3dt/cerawool-blanket_eng.pdf',pump:'https://grobotronics.com/mini-brushless-water-pump-12v-dc-240l-h-ad20p-1230a.html?sl=en',fan:'https://computerorbit.com/products/thermalright-tl-c12c-black-120mm-pwm-fan'};
+const SECS=[
+['Heaters and aluminium block',[
+['H1','Cartridge heaters','2 × 12 mm Ø × 90 mm, 230 V, 300 W each','Amazon listing (shared by team, 30 Oct)','listing'],
+['H2','Heater wiring','Series: 352.7 Ω, 150 W, 0.65 A','Claude: parallel (600 W) boils the water','rec'],
+['H3','Mains voltage','230 V','Claude: nominal value, real supply varies ±6–10%','assumed'],
+['H4','Heater switching','Duty-cycled, P = duty × V² / R','Team fan-control PDF (8 Nov); switching device not stated','team'],
+['B1','Al block','35 × 35 × 200 mm','Team (1 Nov)','team'],
+['B2','Al thermal conductivity','180 W/m·K','Claude: alloy unknown (6061 ≈ 167, 6063 ≈ 200)','assumed'],
+['B3','Heater holes','12.1 mm, 90 mm deep, centres 15.7 mm apart, 3.7 mm walls','Claude: fits two 12 mm heaters in 35 mm','rec'],
+['B4','Heater zone','Bottom 95 mm (90 mm heater + 5 mm margin)','Claude','assumed'],
+['B5','Probe heights Ta / Tb','190 mm / 115 mm from block bottom','Claude: Ta 10 mm below top, Tb 10 mm above heater tips','rec'],
+['B6','Thermal paste','k = 4 W/m·K, 50 µm thick, 35 × 35 mm contact','Team asked to keep k as a variable; default by Claude','assumed'],
+['B7','Paste maximum temperature','Unknown (heater end runs 143–167 °C at 150 W)','Needed from the paste datasheet','assumed'],
+['B8','Insulation','Ceramic blanket 25.4 mm, k = 0.04 W/m·K','Amazon listing B0H95JHLD8 + <a href="'+L.morgan+'">Morgan datasheet</a>','listing'],
+['B9','Air convection outside insulation','8 W/m²·K','Claude: typical natural convection','assumed']]],
+['Waterbath (cold plate)',[
+['W1','Waterbath','QBM WC12706, 40 × 40 mm Al, 4-leg serpentine, 9 / 7 mm barbs','Amazon listing + product image (30 Oct)','listing'],
+['W2','Channel size','6 × 8 mm, legs 34 mm, base 2 mm','Claude: internal sizes not published','assumed'],
+['W3','Nozzle bore','5 mm','Claude','assumed']]],
+['Water loop',[
+['L1','Tubing','1/4″ PU, inner diameter 4.3 mm','Claude: pneumatic tube is sized by outer diameter; kept as a variable','assumed'],
+['L2','Total tube length','2 m','Claude','assumed'],
+['L3','Fittings','8 fittings, loss coefficient 1.5 each','Claude','assumed'],
+['L4','Pump','12 V submersible, 240 L/h, 3 m head, 8 mm outlet, water ≤ 70 °C','<a href="'+L.pump+'">Retailer spec</a>','listing'],
+['L5','Pump curve','Straight line: 3 m at zero flow → 0 m at 4 L/min','Claude','assumed'],
+['L6','Flow meter','YF-S401 type, 0.5–5 L/min, 450 pulses/L, ~3 mm bore','Listing + similar sensors; bore by Claude','assumed'],
+['L7','Bypass valve','Closed','Claude: named in team PDF, not yet in the model','assumed'],
+['L8','Water volume','1.0 L in reservoir + loop','Claude: sets how fast the rig responds','assumed'],
+['L9','Coolant','Pure water, properties at 35 °C','Original report','assumed'],
+['L10','Flow rate','≈ 0.9 L/min','Pump curve vs loop losses','model']]],
+['Radiators and fans',[
+['R1','Radiators','2 × FOSA 120 mm copper, 155 × 119 × 27 mm, G1/4','<a href="'+L.amzRad+'">Amazon listing</a> + team (24 Nov)','listing'],
+['R2','Radiator layout (water side)','In series: radiator 1 → radiator 2','Claude','assumed'],
+['R3','Radiator core','12 tubes, 2.36 × 10⁻⁵ m² each, hydraulic diameter 2.7 mm','Claude: from a similar 120 mm unit','assumed'],
+['R4','Heat-transfer areas','Air 0.42 m², water 0.05 m² per radiator','Claude: estimated from fin geometry','assumed'],
+['R5','Heat-transfer coefficients','Water 1,185; air 35.3 W/m²·K at 26 CFM (scaled with speed^0.6)','Original report placeholders','assumed'],
+['R6','Air pressure drop','15 Pa at 1.5 m/s face velocity','Claude','assumed'],
+['R7','Radiator mass','0.4 kg each','Claude','assumed'],
+['F1','Fans','2 × Thermalright TL-C12C: 1550 RPM, 66.17 CFM, 1.53 mmH₂O','<a href="'+L.fan+'">Retailer spec</a>','listing'],
+['F2','Fan drive','Both on one PWM, D4184 MOSFET at 20 kHz; speed ∝ duty','Team PDF; proportional speed by Claude','team'],
+['F3','Stall duty (U_min)','35 %','Team PDF says 30–40 %; not measured','assumed'],
+['F4','Airflow through each radiator','≈ 33 CFM at 1550 RPM','Fan curve vs radiator pressure drop','model']]],
+['Sensors and controller',[
+['S1','Water probes T1, T2, T3','T-type; ISM-12 (T1, T2), Robu amplifier (T3)','Team fan-control PDF','team'],
+['S2','Probes Ta, Tb, Tamb','K-type CT1780: 0.25 °C steps, ±2 °C','Team PDF + <a href="'+L.dfr+'">DFRobot wiki</a>','listing'],
+['S3','Sensor behaviour','Noise 0.05 °C, probe lag 3 s','Claude','assumed'],
+['S4','Controller board','Arduino Uno with ADS1115 fitted','Team PDF says "if fitted"; assumed fitted','assumed'],
+['S5','Signal processing','1 s loop, median of 5, EMA τ 8 s, 1 % deadband','Team fan-control PDF','team'],
+['E1','Ambient air','31 °C (Gandhinagar Nov mean); 35.5 °C worst case','<a href="'+L.wx+'">weatherandclimate.com</a>','listing']]],
+['Controller constants (results)',[
+['C1','Set point T_set','74 °C at 150 W','Inside the fan control window','model'],
+['C2','R_th','0.181 K/W','Simulated steady runs','model'],
+['C3','K_rad(U), T2-referenced','0.231 / 0.202 / 0.168 / 0.145 at 35 / 50 / 75 / 100 %','Simulated steady runs','model'],
+['C4','PI gains','Kp 15 %/°C, Ki 0.035 %/(°C·s)','SIMC tuning + closed-loop simulation','model'],
+['C5','Plant response','Time constant 476 s, dead time 42 s','Simulated 50 → 80 % fan step','model']]]];
+const ROWS=SECS.flatMap(s=>s[1]);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let filter='all',corr={},db=null,user=null,canWrite=true,names={},openId=null;
+/* diagram tags */
+const TAGS=[['W1',205,104],['B1',300,470],['H1',228,330],['B5',420,170],['B8',192,180],['S1',125,100],['L1',330,124],['R1',520,104],['F1',455,155],['L4',760,505],['L8',920,392],['L6',100,412],['S4',420,372],['E1',626,470]];
+document.getElementById('tags').innerHTML=TAGS.map(([id,x,y])=>`<g class="tag" tabindex="0" role="link" aria-label="Go to row ${id}" data-go="${id}"><rect x="${x-15}" y="${y-11}" width="30" height="18" rx="3" fill="var(--panel)" stroke="currentColor"/><text x="${x}" y="${y+2}" text-anchor="middle">${id}</text></g>`).join('');
+function go(id){const r=document.getElementById('row-'+id);if(!r)return;if(filter!=='all'){filter='all';render()}const r2=document.getElementById('row-'+id);r2.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});r2.classList.add('hl');setTimeout(()=>r2.classList.remove('hl'),1800)}
+document.getElementById('tags').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
+document.getElementById('tags').addEventListener('keydown',e=>{const g=e.target.closest('[data-go]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go(g.dataset.go)}});
+/* counts + chips */
+function counts(){const n=k=>ROWS.filter(r=>r[4]===k).length;const nc=Object.keys(corr).filter(k=>corr[k].length).length;
+document.getElementById('counts').innerHTML=[[ROWS.length,'values in the model'],[n('assumed'),'assumed by me'],[n('rec'),'my recommendations'],[n('listing')+n('team'),'from listings or the team'],[nc,'rows corrected so far']].map(([v,l])=>`<div><b>${v}</b>${l}</div>`).join('')}
+const CH=[['all','All rows'],['assumed','Assumed'],['rec','Recommendations'],['listing','Listing / published'],['team','Team'],['model','Model outputs'],['fixed','Corrected']];
+function chips(){document.getElementById('chips').innerHTML=CH.map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${l}</button>`).join('')}
+document.getElementById('chips').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;filter=b.dataset.f;render()});
+function show(r){return filter==='all'||(filter==='fixed'?(corr[r[0]]||[]).length>0:r[4]===filter)}
+function fmtDate(t){try{return new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'})}catch(e){return ''}}
+function corrHTML(id){return (corr[id]||[]).map(c=>`<div class="corr"><b>Corrected to:</b> ${esc(c.value)}${c.note?` — ${esc(c.note)}`:''} <span class="who">(${esc(names[c.by]||'Teammate')}, ${esc(fmtDate(c.at))})</span></div>`).join('')}
+function render(){chips();counts();
+document.getElementById('tables').innerHTML=SECS.map(([t,rows])=>{const vis=rows.filter(show);if(!vis.length)return '';
+return `<section class="sec"><h2>${t}</h2><table class="stack"><thead><tr><th>ID</th><th>Parameter</th><th>Value used</th><th>Source</th><th>Status</th><th></th></tr></thead><tbody>${vis.map(r=>`<tr id="row-${r[0]}"><td class="id">${r[0]}</td><td>${r[1]}</td><td class="val">${r[2]}${corrHTML(r[0])}${openId===r[0]?formHTML(r[0]):''}</td><td class="src">${r[3]}</td><td><span class="st ${r[4]}">${S[r[4]]}</span></td><td>${r[4]==='model'?'':`<button class="fixbtn" data-fix="${r[0]}" ${(!db||!canWrite)?'disabled':''} aria-expanded="${openId===r[0]}">${openId===r[0]?'Close':'Correct'}</button>`}</td></tr>`).join('')}</tbody></table></section>`}).join('')||'<p class="note">No rows match this filter yet.</p>'}
+function formHTML(id){return `<form class="form" data-form="${id}"><input id="v-${id}" name="v" placeholder="Correct value" autocomplete="off" aria-label="Correct value for ${id}"><textarea id="n-${id}" name="n" rows="1" placeholder="How do you know? (datasheet, measured, team decision)" aria-label="Note for ${id}"></textarea><button type="submit">Save</button><span class="err" id="e-${id}" aria-live="polite"></span></form>`}
+document.getElementById('tables').addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;openId=openId===b.dataset.fix?null:b.dataset.fix;render();if(openId)document.getElementById('v-'+openId)?.focus()});
+document.getElementById('tables').addEventListener('input',e=>{const f=e.target.closest('[data-form]');if(f)document.getElementById('e-'+f.dataset.form).textContent=''});
+document.getElementById('tables').addEventListener('submit',async e=>{const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();const id=f.dataset.form;
+const v=f.v.value.trim(),n=f.n.value.trim(),er=document.getElementById('e-'+id),btn=f.querySelector('button');
+if(!v){er.textContent='Type the correct value first.';return}if(v.length>300||n.length>1000){er.textContent='Keep the value under 300 characters and the note under 1,000.';return}
+btn.disabled=true;btn.textContent='Saving…';
+try{const by=user?await user.id():null;const row=ROWS.find(r=>r[0]===id);
+await db.collection('corrections').add({param:id,parameter:row[1].replace(/<[^>]+>/g,''),old_value:row[2].replace(/<[^>]+>/g,''),value:v,note:n,by:by||'',at:new Date().toISOString()});
+openId=null;render()}catch(x){btn.disabled=false;btn.textContent='Save';er.textContent=x&&x.code==='invalid_argument'?'You have view-only access, so this page cannot save your correction. Ask the owner for Contributor access.':'Could not save. Try again in a moment.';if(x&&x.code==='invalid_argument'){canWrite=false}}});
+render();
+/* live corrections */
+const st=document.getElementById('dbstate');st.textContent='Loading saved corrections…';
+(async()=>{db=await claude.use('db');user=await claude.use('user');
+if(!db){st.textContent='Corrections cannot be saved in this view. Open the page on claude.ai while signed in.';render();return}
+try{const cw=user?await user.can('data.write'):null;if(cw===false)canWrite=false}catch(e){}
+let timer=setTimeout(()=>{st.textContent='Saved corrections cannot be reached yet; they will appear when the connection returns.'},10000);
+db.collection('corrections').orderBy('at','asc').onSnapshot(async snap=>{if(!snap.metadata.fromCache){clearTimeout(timer)}
+const g={};for(const d of snap.docs){const x=d.data()||{};if(!x.param)continue;(g[x.param]=g[x.param]||[]).push({value:String(x.value||''),note:String(x.note||''),by:String(x.by||''),at:x.at})}
+corr=g;const ids=[...new Set(snap.docs.map(d=>String((d.data()||{}).by||'')).filter(Boolean))];
+if(user&&ids.length){try{const ps=await user.profiles(ids);for(const i of ids)names[i]=(ps[i]&&ps[i].name)||'Teammate'}catch(e){}}
+st.textContent=canWrite?'Corrections save for everyone who opens this page.':'You can read corrections here; saving needs Contributor access.';
+const keep=openId&&document.getElementById('v-'+openId);const draft=keep?[keep.value,document.getElementById('n-'+openId).value]:null;
+render();if(draft&&openId){document.getElementById('v-'+openId).value=draft[0];document.getElementById('n-'+openId).value=draft[1]}},
+err=>{clearTimeout(timer);st.textContent='Saved corrections are unavailable right now.'})})();
+}
+</script>
+</body>
+</html>

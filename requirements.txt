@@ -1,0 +1,5 @@
+numpy
+scipy
+pandas
+matplotlib
+pyserial      # only needed by the HMI to talk to the Arduino

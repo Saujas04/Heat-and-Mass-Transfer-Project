@@ -1,0 +1,1 @@
+`rig_sim_early.py` is the first time-domain model (150 W, 35 × 35 × 200 mm block, radiators in series). It imports an even earlier steady-state model (`hmt_model.py`) that is not preserved, so it does not run on its own. It is kept only to show how the design evolved; the working model is `model/rig2.py`.

@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+# model scratch outputs
+model/v2_step.npy
+model/piping_diagram.png
+model/piping_diagram.svg
+# HMI run logs
+HMT_runs/
+*_DEMO.csv
